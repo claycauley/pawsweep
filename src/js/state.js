@@ -3,11 +3,16 @@ import { rnd } from "./rng.js";
 
 export const TIERS = ["", "Easy", "Medium", "Hard", "Expert"];
 
+// The three power-ups (stat = the state key, label = shown in the UI)
 export const REWARDS = [
-  { every: 15, stat: "hints",  label: "hint" },
-  { every: 5,  stat: "shields", label: "shield" },
-  { every: 10, stat: "extra",  label: "extra life" },
+  { stat: "hints",   label: "hint" },
+  { stat: "shields", label: "shield" },
+  { stat: "extra",   label: "extra life" },
 ];
+// Everyone starts with this many of each power-up (edit here)
+export const START_POWERUPS = 2;
+// Every Nth cleared level (10, 20, 30 ... on each difficulty) lets the player choose one power-up (edit here)
+export const LEVEL_PICK_EVERY = 10;
 // Power-ups can't be stockpiled past this (edit here to change the cap)
 export const MAX_POWERUPS = 15;
 export const atMax = stat => state[stat] >= MAX_POWERUPS;
@@ -18,14 +23,19 @@ const grant = stat => { if (atMax(stat)) return false; state[stat]++; return tru
 // Power-up counts and which levels already paid out their reward are kept on this device
 const POWERS_KEY = "paw-sweep-powerups";
 const REWARDED_KEY = "paw-sweep-rewarded";
+const PICKS_KEY = "paw-sweep-picks";        // unclaimed power-up picks from milestone levels
+const POWERS_VER_KEY = "paw-sweep-powers-ver";
+const POWERS_VER = "2";                      // bump to reset everyone's power-ups to START_POWERUPS again
 const readJSON = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
-const rewarded = new Set(readJSON(REWARDED_KEY, []));
-const savedPowers = readJSON(POWERS_KEY, {});
+const freshPowers = localStorage.getItem(POWERS_VER_KEY) !== POWERS_VER; // first run of this reward system: reset
+const rewarded = new Set(freshPowers ? [] : readJSON(REWARDED_KEY, []));
+const savedPowers = freshPowers ? {} : readJSON(POWERS_KEY, {});
 savedPowers.shields ??= savedPowers.sweeps; // Shield replaced Sweep: saved Sweeps carry over as Shields
-const powerCount = (stat) => Math.min(MAX_POWERUPS, Number.isInteger(savedPowers[stat]) && savedPowers[stat] >= 0 ? savedPowers[stat] : 5); // new players start with 5
+const powerCount = (stat) => Math.min(MAX_POWERUPS, Number.isInteger(savedPowers[stat]) && savedPowers[stat] >= 0 ? savedPowers[stat] : START_POWERUPS);
 export function savePowers() {
   localStorage.setItem(POWERS_KEY, JSON.stringify({ hints: state.hints, shields: state.shields, extra: state.extra }));
   localStorage.setItem(REWARDED_KEY, JSON.stringify([...rewarded]));
+  localStorage.setItem(PICKS_KEY, String(state.picks));
 }
 
 // ---- Daily puzzle completion (one per difficulty per day, stored on this device) ----
@@ -49,8 +59,7 @@ export const dailyUnlocked = diff => {
 export const anyDailyDone = () => dailyKeys().some(dailyDone);
 export const allDailiesDone = () => dailyKeys().every(dailyDone);
 export const nextDailyDiff = () => dailyKeys()[dailyKeys().indexOf(state.difficulty) + 1];
-// Power-ups picked for a completed daily: easy / normal give 1, hard / crazy give 2
-export const DAILY_PICKS = { easy: 1, normal: 1, hard: 2, crazy: 2 };
+// Finishing all four dailies in a day gives one of each power-up (no pick after each daily any more)
 
 // Difficulty setting -> grid size
 export const DIFFICULTIES = {
@@ -84,6 +93,7 @@ export const state = {
   shield: 0,        // wrong paws the active shield can still absorb (2 -> 1 -> 0)
   shatter: false,   // the shield just broke: show the shattered icon while it fades out
   extra: powerCount("extra"),
+  picks: Math.max(0, parseInt(freshPowers ? "0" : localStorage.getItem(PICKS_KEY), 10) || 0), // unclaimed milestone picks
   won: false,
   lost: false,
   puzzle: null,
@@ -120,6 +130,12 @@ for (const d of Object.keys(DIFFICULTIES)) {
   if (cleared[d] == null && progress[d]) cleared[d] = Math.max(0, progress[d] - 1);
 }
 localStorage.setItem(CLEARED_KEY, JSON.stringify(cleared));
+// One-time reset for the new reward system: levels already cleared don't pay out a pick retroactively
+if (freshPowers) {
+  for (const d of Object.keys(DIFFICULTIES)) for (let n = LEVEL_PICK_EVERY; n <= (cleared[d] ?? 0); n += LEVEL_PICK_EVERY) rewarded.add(`${d}:${n}`);
+  localStorage.setItem(POWERS_VER_KEY, POWERS_VER);
+  savePowers();
+}
 export const clearedCount = diff => Math.min(levelCount(diff), cleared[diff] ?? 0);
 export const unlockedCount = diff => Math.min(levelCount(diff), clearedCount(diff) + 1);
 const markCleared = () => {
@@ -150,7 +166,7 @@ export function startPuzzle(puzzle) {
   state.lives = startLives(); state.won = state.lost = false;
   state.startedAt = Date.now(); state.solvedMs = 0; state.earned = [];
   state.playedMs = 0; state.runningSince = 0; // the clock starts on the first tap in the grid
-  state.dailyPicks = 0; state.dailyBonus = false; state.bonusSeen = false; state.locked = false; state.lossMsg = null;
+  state.dailyBonus = false; state.bonusSeen = false; state.locked = false; state.lossMsg = null; state.hide = null;
   state.undo = []; state.undoShown = false; state.resultDismissed = false; state.winIntroDone = false; state.hint = null; state.shatter = false; // the shield (state.shield) is kept between puzzles
 }
 
@@ -170,29 +186,23 @@ export function undo() {
   return true;
 }
 
-// Choose a power up as a daily reward
+// Choose a power up with a milestone pick (every LEVEL_PICK_EVERY cleared levels)
 export function pickPower(stat) {
-  if (state.dailyPicks <= 0) return;
+  if (state.picks <= 0) return;
   const r = REWARDS.find(x => x.stat === stat);
   if (atMax(stat) && !allAtMax()) return; // pick something that isn't full (if everything is full, the pick is just used up)
   if (grant(stat)) state.earned.push(r.label);
-  state.dailyPicks--;
-  // Remember which power ups this daily gave, so the locked daily can show them later
-  const d = loadDaily();
-  d.picked ??= {};
-  (d.picked[state.difficulty] ??= []).push(stat);
-  localStorage.setItem(DAILY_KEY, JSON.stringify(d));
+  state.picks--;
   savePowers();
-  savePending();
 }
-// The power ups (stat names, e.g. "hints") picked for a finished daily today. Empty if unknown (older saves).
-export const dailyPicked = diff => loadDaily().picked?.[diff] ?? [];
+// The power ups (stat names) a finished daily gave today: all of them once every daily is done, otherwise none
+export const dailyPicked = () => (allDailiesDone() ? REWARDS.map(r => r.stat) : []);
 
-// Keep the unclaimed daily rewards up to date (cleared once everything has been claimed)
+// Keep the unclaimed all-dailies bonus up to date (cleared once it has been seen)
 function savePending() {
   const d = loadDaily();
-  if (state.dailyPicks > 0 || (state.dailyBonus && !state.bonusSeen)) {
-    d.pending = { diff: state.difficulty, picks: state.dailyPicks, bonus: state.dailyBonus && !state.bonusSeen };
+  if (state.dailyBonus && !state.bonusSeen) {
+    d.pending = { diff: state.difficulty, bonus: true };
   } else {
     delete d.pending;
   }
@@ -204,19 +214,18 @@ export function ackBonus() { state.bonusSeen = true; savePending(); }
 // On startup: if a daily was beaten but its rewards weren't claimed, bring the reward card back
 export function restoreDailyPending() {
   const p = loadDaily().pending;
-  if (!p || !DIFFICULTIES[p.diff] || (!(p.picks > 0) && !p.bonus)) return false;
+  if (!p || !DIFFICULTIES[p.diff] || !p.bonus) return false;
   state.returnTo = state.difficulty;
   setDifficulty(p.diff, false);
   newDaily();
   state.puzzle.sol.forEach((c, r) => { state.board[r][c] = 2; });
   state.won = true;
-  state.dailyPicks = p.picks > 0 ? p.picks : 0;
-  state.dailyBonus = !!p.bonus;
+  state.dailyBonus = true;
   return true;
 }
 
 // Puzzle clock: only counts while running (started by a tap in the grid, paused by modals / hidden tab)
-export const startClock = () => { if (!state.runningSince && !state.won && !state.lost && !state.locked) state.runningSince = Date.now(); };
+export const startClock = () => { if (!state.runningSince && !state.won && !state.lost && !state.locked && !state.hide) state.runningSince = Date.now(); };
 export const pauseClock = () => {
   if (state.runningSince) { state.playedMs += Date.now() - state.runningSince; state.runningSince = 0; }
 };
@@ -226,6 +235,45 @@ export function newLevel() {
   state.mode = "level";
   if (state.level > levelCount(state.difficulty) || state.level < 1) state.level = 1;
   startPuzzle(decode(LEVELS[state.difficulty][state.level - 1]));
+  // Hide and Squeak: sometimes a mini game runs BEFORE the puzzle (the puzzle itself is untouched).
+  // Not on a retry / reload of the same level, and add ?hide to the address to force it while testing.
+  const key = `${state.difficulty}:${state.level}`;
+  const fresh = key !== lastLevelKey;
+  lastLevelKey = key;
+  if (new URLSearchParams(location.search).has("hide") || (fresh && Math.random() < HIDE_CHANCE)) startHide();
+}
+
+// ---- Hide and Squeak ----
+// Chance (0 to 1) that a freshly opened level starts with the mini game (edit here)
+export const HIDE_CHANCE = 0.25;
+export const HIDE_TRIES = 3;
+let lastLevelKey = "";
+// state.hide = { pip: [r, c], tries, phase }, phase: "intro" -> "play" -> "won" -> "reward" | "lost". null = no mini game.
+// While it runs the real puzzle is paused: no hearts are lost, no paws can be placed, the clock doesn't start.
+// Wrong guesses put a ✕ (board value 1), the revealed mouse is board value 4. Both are wiped when the mini game ends.
+function startHide() {
+  const n = state.puzzle.n;
+  state.hide = { pip: [rnd(n), rnd(n)], tries: HIDE_TRIES, phase: "intro" };
+}
+export function hidePlay() { if (state.hide?.phase === "intro") state.hide.phase = "play"; }
+// A double tap on a tile = a guess. Returns "found", "miss", "lost" or null (ignored).
+export function guessPip(r, c) {
+  const h = state.hide;
+  if (!h || h.phase !== "play" || state.board[r][c] !== 0) return null;
+  if (h.pip[0] === r && h.pip[1] === c) { state.board[r][c] = 4; h.phase = "won"; return "found"; }
+  state.board[r][c] = 1;
+  if (--h.tries <= 0) { const [pr, pc] = h.pip; state.board[pr][pc] = 4; h.phase = "lost"; return "lost"; }
+  return "miss";
+}
+// OK on the Pawesome Catch card: next up is the power-up pick
+export function hideReward() { if (state.hide?.phase === "won") { state.hide.phase = "reward"; state.picks++; } }
+// End the mini game and start the real puzzle fresh (clean board, clock at zero)
+export function endHide() {
+  if (!state.hide) return;
+  state.hide = null;
+  state.board.forEach(row => row.fill(0));
+  state.undo = []; state.hint = null;
+  state.startedAt = Date.now(); state.playedMs = 0; state.runningSince = 0;
 }
 
 export function newDaily() {
@@ -264,31 +312,28 @@ export function checkWin() {
   pauseClock();
   if (state.mode === "level") markCleared();
 
-  // Daily: record it, then the player picks bonus power ups. Finishing all four gives 1 of each.
+  // Daily: record it. Finishing all four in a day gives 1 of each power up (shown on a bonus card).
   if (state.mode === "daily") {
     const d = loadDaily();
     if (!d.done[state.difficulty]) {
       d.done[state.difficulty] = true;
-      state.dailyPicks = DAILY_PICKS[state.difficulty];
       if (!d.bonus && Object.keys(DIFFICULTIES).every(k => d.done[k])) {
         d.bonus = true; state.dailyBonus = true;
         for (const r of REWARDS) grant(r.stat);
+        d.pending = { diff: state.difficulty, bonus: true }; // the bonus card comes back after a reload until it's been seen
       }
-      // Remember what's still to be claimed, so the reward card comes back after a reload
-      d.pending = { diff: state.difficulty, picks: state.dailyPicks, bonus: state.dailyBonus };
       localStorage.setItem(DAILY_KEY, JSON.stringify(d));
       savePowers();
     }
   }
 
-  // Milestone rewards for completed levels (not the daily puzzle): every 5th gives a hint, every 10th a sweep,
-  // every 20th a +Life. Tracked per difficulty + level so replaying the same level can't award them twice.
+  // Milestone: every LEVEL_PICK_EVERY-th level (not the daily) earns a pick of any power-up.
+  // Tracked per difficulty + level so replaying the same level can't award it twice.
   const key = `${state.difficulty}:${state.level}`;
-  if (state.mode === "level" && !rewarded.has(key)) {
+  if (state.mode === "level" && state.level % LEVEL_PICK_EVERY === 0 && !rewarded.has(key)) {
     rewarded.add(key);
-    for (const r of REWARDS) {
-      if (state.level % r.every === 0 && grant(r.stat)) state.earned.push(r.label);
-    }
+    state.picks++;
+    savePowers();
   }
 }
 

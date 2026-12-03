@@ -2,7 +2,7 @@ import { paletteColor } from "./rng.js";
 import { SHAPES } from "./shapes.js";
 import { prepareShare, shareResult } from "./share.js";
 import { playSfx } from "./music.js";
-import { state, DIFFICULTIES, startLives, clearedCount, levelCount, newLevel, newDaily, advanceLevel, setDifficulty, useHint, useShield, endShatter, useLife, canLife, atMax, dailyDone, allDailiesDone, dailyPicked, dailyUnlocked, pickPower, exitDaily, nextDaily, savePowers, ackBonus } from "./state.js";
+import { state, DIFFICULTIES, startLives, clearedCount, levelCount, newLevel, newDaily, advanceLevel, setDifficulty, useHint, useShield, endShatter, useLife, canLife, atMax, dailyDone, allDailiesDone, dailyUnlocked, pickPower, exitDaily, nextDaily, savePowers, ackBonus, hidePlay, hideReward, endHide } from "./state.js";
 
 export const $ = id => document.getElementById(id);
 
@@ -58,7 +58,7 @@ function dailyTitleHTML(key, done = false) {
 export function renderUndo() {
   $("undo") && ($("undo").disabled = undoOff());
 }
-const undoOff = () => !state.undo?.length || state.won || state.lost;
+const undoOff = () => !state.undo?.length || state.won || state.lost || !!state.hide;
 
 export function render() {
   savePowers(); // every change to the power-up counts ends in a render, so this keeps them saved
@@ -109,7 +109,7 @@ export function render() {
   $("grid-container").dataset.diff = state.difficulty;
   g.style.gridTemplate = `repeat(${n},1fr) / repeat(${n},1fr)`;
   const tileInner = (v, r, c) => {
-    const mark = v === 2 ? `<img class="mark" src="src/imgs/icons/paw-print.webp" alt="cat">` : v === 1 ? `<img class="mark" src="src/imgs/icons/cross-mark.webp" alt="marked">` : v === 3 ? `<img class="mark" src="src/imgs/icons/question.webp" alt="maybe">` : "";
+    const mark = v === 2 ? `<img class="mark" src="src/imgs/icons/paw-print.webp" alt="cat">` : v === 1 ? `<img class="mark" src="src/imgs/icons/cross-mark.webp" alt="marked">` : v === 3 ? `<img class="mark" src="src/imgs/icons/question.webp" alt="maybe">` : v === 4 ? `<img class="mark" src="src/imgs/icons/mouse.webp" alt="Pip the mouse">` : "";
     const sh = SHAPES[reg[r][c] % SHAPES.length];
     // The shape is left out while the tile holds a ✕ or a paw, and returns when the mark is cleared
     const shape = v === 0
@@ -122,7 +122,7 @@ export function render() {
     let html = "";
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const v = state.board[r][c];
-      html += `<div class="cell${v === 2 ? " cat" : ""}${v === 1 || v === 2 ? " is-marked" : ""}" data-r="${r}" data-c="${c}" style="background-color:${paletteColor(reg[r][c])};--tile:${paletteColor(reg[r][c])}">${tileInner(v, r, c)}</div>`;
+      html += `<div class="cell${v === 2 ? " cat" : ""}${v === 1 || v === 2 || v === 4 ? " is-marked" : ""}" data-r="${r}" data-c="${c}" style="background-color:${paletteColor(reg[r][c])};--tile:${paletteColor(reg[r][c])}">${tileInner(v, r, c)}</div>`;
     }
     g.innerHTML = html;
     drawn = { puzzle: state.puzzle, cells: [...g.children], vals: Array(n * n).fill(0).map((_, i) => state.board[Math.floor(i / n)][i % n]) };
@@ -135,7 +135,7 @@ export function render() {
       drawn.vals[i] = v;
       const el = drawn.cells[i];
       el.classList.toggle("cat", v === 2);
-      el.classList.toggle("is-marked", v === 1 || v === 2); // ✕ and paw tiles keep the pressed-in look (? does not)
+      el.classList.toggle("is-marked", v === 1 || v === 2 || v === 4); // ✕, paw and Pip tiles keep the pressed-in look (? does not)
       el.innerHTML = tileInner(v, r, c);
     }
   }
@@ -146,6 +146,15 @@ export function render() {
 
   const bar = $("bar"), msg = $("msg"), overlay = $("overlay");
   const ended = state.won || state.lost;
+  // Hide and Squeak card (intro / caught / reward / squeaked away). After Pip is found or escapes, the board stays
+  // clear for HIDE_RESULT_DELAY_MS so the player can see where he was, and only then does the card come in.
+  const hp = state.hide?.phase;
+  if ((hp === "won" || hp === "lost") && !state.hide.shownAt) {
+    state.hide.shownAt = performance.now() + HIDE_RESULT_DELAY_MS;
+    setTimeout(render, HIDE_RESULT_DELAY_MS + 20);
+  }
+  const hideWaiting = !!state.hide?.shownAt && performance.now() < state.hide.shownAt;
+  const hideModal = !!state.hide && hp !== "play" && !hideWaiting;
   // "Great!" on the last daily closes the result card but keeps the player in the daily
   const showResult = ended && !state.resultDismissed;
   // Win intro: "Nice work!" slides down over the blurred board before the Solved card appears (stops accidental taps on it)
@@ -160,14 +169,17 @@ export function render() {
   const locked = state.mode === "daily" && (!ended || state.resultDismissed) && dailyDone(state.difficulty);
   state.locked = locked;
   $("leave-daily").hidden = state.mode !== "daily" || locked; // on a completed daily the button lives in the Complete modal instead
-  g.classList.toggle("is-blurred", showResult || locked);
+  g.classList.toggle("is-blurred", showResult || locked || hideModal);
   msg.textContent = "";
-  if (resultVisible && overlay.hidden) resultShownAt = performance.now(); // popup is just appearing
-  overlay.hidden = !(resultVisible || locked);
+  const showing = resultVisible || locked || hideModal;
+  if (showing && overlay.hidden) resultShownAt = performance.now(); // popup is just appearing
+  overlay.hidden = !showing;
   overlay.classList.toggle("overlay--locked", locked);
 
-  if (locked) {
-    const got = dailyPicked(state.difficulty).map(s => POWERUPS.find(p => p.stat === s)).filter(Boolean);
+  if (hideModal) {
+    renderHide(overlay);
+  } else if (locked) {
+    const got = (allDailiesDone() ? POWERUPS : []);
     const earned = got.length
       ? `<div class="earned" role="group" aria-label="Power ups earned">` +
           `<p class="earned__head"><img src="src/imgs/icons/powerup.webp" alt=""><span>Power${got.length > 1 ? "ups" : "up"} Earned</span></p>` +
@@ -196,7 +208,7 @@ export function render() {
     const left = state[p.stat];
     const empty = !left && !ended && !locked; // out of this power-up: grayed out but tappable, so it can say so
     const unneeded = empty || (!ended && !locked && left > 0 && (p.id === "b2" ? state.shield > 0 : p.id === "b3" ? !canLife() : !!state.hint));
-    const off = ended || locked ? "disabled" : "";
+    const off = ended || locked || state.hide ? "disabled" : "";
     return `<button type="button" id="${p.id}" class="pu${unneeded ? " is-unneeded" : ""}" ${off}${unneeded ? ' aria-disabled="true"' : ""} aria-label="${p.label}, ${left} left" title="${p.label}">` +
       puIcon(p, left) + `<span class="pu__count" aria-hidden="true">${left}</span>${atMax(p.stat) ? `<span class="pu__max" aria-hidden="true">MAX</span>` : ""}</button>`;
   }).join("") +
@@ -239,6 +251,9 @@ const formatTime = ms => {
   return h ? `${h}h ${m}m ${s % 60}s` : m ? `${m}m ${s % 60}s` : `${s}s`;
 };
 
+// ---- Hide and Squeak (edit the number here) ----
+const HIDE_RESULT_DELAY_MS = 1500; // wait this long after Pip is found / escapes before the Pawesome Catch / Squeaked Away card shows
+
 // ---- "Nice work!" intro before the Solved card (edit the numbers here) ----
 const WIN_BANNER_MS = 1250;      // how long the banner stays before the Solved card shows
 const WIN_BANNER_SLIDE_MS = 500; // how long it takes to slide down
@@ -272,15 +287,16 @@ function renderResult(overlay) {
   const keys = Object.keys(DIFFICULTIES);
   const harder = keys[keys.indexOf(state.difficulty) + 1];
 
-  // Daily rewards come first: pick power ups, then (if all dailies are done) the bonus card
-  if (state.won && daily && (state.dailyPicks > 0 || (state.dailyBonus && !state.bonusSeen))) {
+  // Rewards come first: a pick of any power up (every 10th cleared level), or the all-dailies bonus card
+  const levelPick = state.won && !daily && state.picks > 0;
+  if (levelPick || (state.won && daily && state.dailyBonus && !state.bonusSeen)) {
     const card = (eyebrow, title, text, body) => overlay.innerHTML =
       `<div class="result result--won" role="dialog" aria-live="polite" aria-labelledby="result-title">` +
         `<p class="result__eyebrow">${eyebrow}</p><h3 class="result__title" id="result-title">${title}</h3>` +
         `<p class="result__text">${text}</p>${body}</div>`;
-    if (state.dailyPicks > 0) {
-      const n = state.dailyPicks;
-      card("Daily complete", "Pick a power up", `Choose ${n} bonus power up${n > 1 ? "s" : ""}.`,
+    if (levelPick) {
+      const n = state.picks;
+      card(`Level ${state.level} complete`, "Pick a power up", `Choose ${n > 1 ? n + " power ups" : "1 power up"} as a reward.`,
         `<div class="picks">` + POWERUPS.map(p =>
           `<button type="button" class="pick" data-stat="${p.stat}"${atMax(p.stat) && !POWERUPS.every(q => atMax(q.stat)) ? " disabled" : ""}><img src="${p.src}" alt=""><span>${atMax(p.stat) ? "MAX" : p.label}</span></button>`).join("") + `</div>`);
       overlay.querySelectorAll(".pick").forEach(b => b.onclick = () => {
@@ -356,4 +372,40 @@ function renderResult(overlay) {
   if ($("continue")) $("continue").onclick = () => { if (!resultReady()) return; nextDaily(); render(); };
   if ($("harder")) $("harder").onclick = () => { if (!resultReady()) return; setDifficulty(harder); newLevel(); render(); };
   // No auto-focus on the card's buttons: it showed a focus ring on Next Level and invited accidental Enter/Space presses
+}
+
+// ---- Hide and Squeak cards (the mini game that runs before a puzzle, see state.js) ----
+function renderHide(overlay) {
+  const h = state.hide;
+  const mouse = `<img class="hide-mouse" src="src/imgs/icons/mouse.webp" alt="">`;
+  const card = (eyebrow, title, text, body) => overlay.innerHTML =
+    `<div class="result result--won" role="dialog" aria-live="polite" aria-labelledby="result-title">` +
+      mouse + `<p class="result__eyebrow">${eyebrow}</p><h3 class="result__title" id="result-title">${title}</h3>` +
+      `<p class="result__text">${text}</p>${body}</div>`;
+  const ok = label => `<div class="result__actions"><button type="button" class="primary" id="hide-ok">${label}</button></div>`;
+  const onOk = fn => { $("hide-ok").onclick = () => { if (!resultReady()) return; fn(); render(); }; };
+
+  if (h.phase === "intro") {
+    card("Hide and Squeak", "Pip is after the cheese!",
+      `Pip the mouse is hiding under one of the tiles. Double tap a tile to look for him. Find him in ${h.tries} tries to win a power up! No hearts are lost and no paws can be placed until it's over.`,
+      ok("Let's Go!"));
+    onOk(hidePlay);
+  } else if (h.phase === "won") {
+    if (!h.cheered) { h.cheered = true; playSfx("src/sfx/cheer.mp3"); } // once, not on every render
+    card("Hide and Squeak", "Pawesome Catch!", "You caught Pip! That sneaky little squeaker was after the cheese! Nice work!", ok("OK"));
+    onOk(hideReward);
+  } else if (h.phase === "reward") {
+    card("Your reward", "Pick a power up", "Choose 1 power up. Then your puzzle starts!",
+      `<div class="picks">` + POWERUPS.map(p =>
+        `<button type="button" class="pick" data-stat="${p.stat}"${atMax(p.stat) && !POWERUPS.every(q => atMax(q.stat)) ? " disabled" : ""}><img src="${p.src}" alt=""><span>${atMax(p.stat) ? "MAX" : p.label}</span></button>`).join("") + `</div>`);
+    overlay.querySelectorAll(".pick").forEach(b => b.onclick = () => {
+      if (!resultReady()) return;
+      pickPower(b.dataset.stat);
+      if (state.picks <= 0) endHide();
+      render();
+    });
+  } else {
+    card("Hide and Squeak", "Squeaked Away!", "Oh no! Pip squeaked away. You'll get him next time!", ok("OK"));
+    onOk(endHide);
+  }
 }

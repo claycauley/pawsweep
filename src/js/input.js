@@ -1,4 +1,4 @@
-import { state, paint, place, pushUndo } from "./state.js";
+import { state, paint, place, pushUndo, guessPip } from "./state.js";
 import { $, render, renderUndo } from "./render.js";
 import { sfxEnabled, sfxVolume, playSfx } from "./music.js";
 
@@ -76,6 +76,18 @@ export function setupInput() {
     e.target.releasePointerCapture?.(e.pointerId);
 
     const [r, c] = coords(el), now = performance.now();
+    // Hide and Squeak: a double tap is a guess for Pip. Nothing else works (no ✕ marks, no paws, no hearts lost).
+    if (state.hide) {
+      if (state.hide.phase !== "play" || state.board[r][c] !== 0) return;
+      if (lastTap && lastTap.r === r && lastTap.c === c && now - lastTap.t < DOUBLE_TAP_MS) {
+        lastTap = null;
+        const res = guessPip(r, c); render(); press(r, c);
+        if (res === "found") playSfx("src/sfx/paw.mp3"); else playTap();
+      } else {
+        playTap(); lastTap = { r, c, t: now }; press(r, c);
+      }
+      return;
+    }
     if (state.board[r][c] === 2) return; // a correctly placed paw is disabled
 
     // Second press on the same cell soon after the first = double tap: place a paw.

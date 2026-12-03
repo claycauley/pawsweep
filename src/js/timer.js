@@ -19,8 +19,20 @@ export function setupTimer() {
   modals.forEach(m => obs.observe(m, { attributes: true, attributeFilter: ["class"] }));
   document.addEventListener("visibilitychange", () => { if (document.hidden) pauseClock(); });
 
+  const icon = document.querySelector("#timer .timer-pill__icon");
+  const clockSrc = icon?.getAttribute("src");
+  const PIP_SRC = "src/imgs/icons/mouse.webp";
+  const timerEl = document.getElementById("timer");
+
   setInterval(() => {
     if (state.won || state.lost) pauseClock();
-    el.textContent = fmt(state.won && state.solvedMs ? state.solvedMs : elapsedMs());
+    // Hide and Squeak: the clock becomes Pip's try counter (his icon + tries left, counting down from 3)
+    const pip = !!state.hide;
+    if (icon) {
+      const want = pip ? PIP_SRC : clockSrc;
+      if (icon.getAttribute("src") !== want) icon.setAttribute("src", want);
+    }
+    timerEl?.setAttribute("aria-label", pip ? "Tries left to find Pip" : "Elapsed time");
+    el.textContent = pip ? String(state.hide.tries) : fmt(state.won && state.solvedMs ? state.solvedMs : elapsedMs());
   }, 250);
 }

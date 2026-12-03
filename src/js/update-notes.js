@@ -8,11 +8,12 @@
 //   "Added the Shield <img class='inline-icon' src='src/imgs/icons/shield.webp' alt=''> power-up."
 
 export const UPDATE_NOTES = {
-  version: "0.1.4",
-  date: "November 20, 2026",
+  version: "0.1.5a",
+  date: "December 3rd, 2026",
   changes: [
-    "Fancy new app icon!",
-    "Sound effect added for using the Life Up power-up.",
+    "Power Up Reset - Sorry! You get 2 of each as an apology.",
+    "Reworked Power Ups: Now every 10 levels, you'll get to choose which power up you want.",
+    "<strong>Find Pip!</strong> A new random mini-game where you have to find Pip before he escapes! Double tap a tile to look. You have 3 tries! A successful find gives you a free power-up.",
   ],
 };
 

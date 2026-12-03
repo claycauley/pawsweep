@@ -1099,3 +1099,12 @@ button {
     }
   }
 }
+
+// Hide and Squeak: Pip on the intro / result cards
+.hide-mouse {
+  display: block;
+  width: 72px;
+  height: auto;
+  margin: 0 auto 4px;
+  object-fit: contain;
+}
