@@ -14,5 +14,5 @@ export function setupNav() {
   nav.addEventListener("click", e => { if (e.target.closest("a")) set(false); });
   document.addEventListener("click", e => { if (isOpen() && !nav.contains(e.target)) set(false); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && isOpen()) { set(false); toggle.focus(); } });
-  window.matchMedia("(min-width: 641px)").addEventListener("change", e => { if (e.matches) set(false); });
+  window.PawDevice.onChange(mobile => { if (!mobile) set(false); }); // leaving the mobile layout closes the panel
 }

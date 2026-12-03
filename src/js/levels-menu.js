@@ -19,7 +19,11 @@ export function setupLevels() {
   const dots = document.getElementById("levels-dots");
   const prev = document.getElementById("levels-prev");
   const next = document.getElementById("levels-next");
-  const mq = window.matchMedia("(max-width: 760px)");
+  // Same switch as the CSS (html.is-mobile, see device.js), so phones AND tablets get the mobile level grid
+  const mq = {
+    get matches() { return window.PawDevice.isMobile(); },
+    addEventListener: (_type, fn) => window.PawDevice.onChange(fn),
+  };
   const backdrop = document.getElementById("levels-backdrop");
   backdrop?.addEventListener("click", () => setOpen(false));
 

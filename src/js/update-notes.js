@@ -8,8 +8,8 @@
 //   "Added the Shield <img class='inline-icon' src='src/imgs/icons/shield.webp' alt=''> power-up."
 
 export const UPDATE_NOTES = {
-  version: "0.1.3d",
-  date: "November 19, 2026",
+  version: "0.1.4",
+  date: "November 20, 2026",
   changes: [
     "Fancy new app icon!",
     "Sound effect added for using the Life Up power-up.",

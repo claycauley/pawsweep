@@ -143,7 +143,7 @@ export async function shareResult() {
   const text = `${shareText()} ${SHARE_URL}`;
   // Phones / tablets use the native share sheet. On desktop, browsers either lack it or show a bare
   // system dialog with no copy option, so desktop always saves the picture and copies the message.
-  const desktop = !matchMedia("(pointer: coarse)").matches;
+  const desktop = !window.PawDevice.isHandheld();
 
   // The copy starts before any await: browsers only allow it right after the tap
   const copied = desktop ? copyText(text) : null;

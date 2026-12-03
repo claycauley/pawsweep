@@ -1,5 +1,6 @@
 ﻿$header-height: 80px;
-$breakpoint: 760px;
+// The mobile layout is switched by html.is-mobile (set by src/js/device.js), not by a media query:
+// that way phones AND tablets get it regardless of screen width. Narrow windows get it too (BREAKPOINT in device.js).
 @use "variables" as v;
 
 // Dims + blurs the page behind the open level select, like the Options / How to Play modals.
@@ -119,7 +120,7 @@ $breakpoint: 760px;
       margin-left: auto; // pushed to the far right of the button
 
       // Desktop: no badge (it only shows in the mobile menu)
-      @media (min-width: 761px) { display: none; }
+      html:not(.is-mobile) & { display: none; }
     }
 
     &:hover,
@@ -895,8 +896,8 @@ $knob-gap: 4px;
   }
 }
 
-// ---- Mobile: nav becomes a slide-down panel that overlays the content ------
-@media (max-width: $breakpoint) {
+// ---- Mobile (html.is-mobile): nav becomes a slide-down panel that overlays the content ------
+html.is-mobile {
   .site-header__actions {
     display: flex;
     align-items: center;

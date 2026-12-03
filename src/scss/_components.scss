@@ -18,11 +18,9 @@
     filter: grayscale(0.5);
   }
 
-  // Smaller lives row on mobile (same breakpoint as the nav)
-  @media (max-width: 760px) {
-    #lives & {
-      height: 1.75rem;
-    }
+  // Smaller lives row on mobile (same layout switch as the nav)
+  html.is-mobile #lives & {
+    height: 1.75rem;
   }
 }
 
@@ -492,8 +490,8 @@ html.hc-mode {
     gap: 2px;
     flex: none;
 
-    // Phones: no label, the bubbles get the whole box
-    @media (max-width: 760px) { display: none; }
+    // Phones / tablets: no label, the bubbles get the whole box
+    html.is-mobile & { display: none; }
     font-family: var(--font-heading);
     font-size: clamp(0.7rem, 2.6vw, 0.9rem);
     font-weight: 500;
