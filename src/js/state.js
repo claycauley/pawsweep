@@ -247,7 +247,7 @@ export function newLevel() {
 // Chance (0 to 1) that a freshly opened level starts with the mini game (edit here)
 export const HIDE_CHANCE = 0.15;
 // Tries to find Pip per difficulty (edit here)
-export const HIDE_TRIES = { easy: 3, normal: 3, hard: 5, crazy: 5 };
+export const HIDE_TRIES = { easy: 5, normal: 6, hard: 8, crazy: 10 };
 let lastLevelKey = "";
 // state.hide = { pip: [r, c], tries, phase }, phase: "intro" -> "play" -> "won" -> "reward" | "lost". null = no mini game.
 // While it runs the real puzzle is paused: no hearts are lost, no paws can be placed, the clock doesn't start.

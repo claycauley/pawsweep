@@ -51,7 +51,7 @@ function dailyTitleHTML(key, done = false) {
   const tag = done
     ? `<img class="level-head__badge" src="src/imgs/complete-badge.webp" alt="Complete">`
     : `<time class="level-head__tag" datetime="${key}">${date}</time>`;
-  return `<img class="level-head__icon" src="src/imgs/icons/calendar.webp" alt=""><span>Daily Puzzle</span>${tag}`;
+  return `<img class="level-head__icon" src="src/imgs/icons/calendar.webp" alt=""><span>Daily</span>${tag}`;
 }
 
 // Undo button: always shown, disabled while there is no ✕ to take back

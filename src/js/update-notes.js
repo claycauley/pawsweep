@@ -8,12 +8,11 @@
 //   "Added the Shield <img class='inline-icon' src='src/imgs/icons/shield.webp' alt=''> power-up."
 
 export const UPDATE_NOTES = {
-  version: "0.1.5a",
+  version: "0.1.5b",
   date: "December 3rd, 2026",
   changes: [
-    "Power Up Reset - Sorry! You get 2 of each as an apology.",
-    "Reworked Power Ups: Now every 10 levels, you'll get to choose which power up you want.",
-    "<strong>Find Pip!</strong> A new random mini-game where you have to find Pip before he escapes! Double tap a tile to look. You have 3 tries! A successful find gives you a free power-up.",
+    "Fixed an issue where the Level Select wasn't appearing.",
+    "<strong>Find Pip!</strong> A new random mini-game where you have to find Pip before he escapes! Tap a tile to look. You have a limited number of tries so think carefully! A successful find gives you a free power-up.",
   ],
 };
 

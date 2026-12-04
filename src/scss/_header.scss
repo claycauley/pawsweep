@@ -971,7 +971,8 @@ html.is-mobile {
       transition: grid-template-rows 0.3s cubic-bezier(0.3, 0.7, 0.3, 1), margin-top 0.3s ease, opacity 0.2s ease, visibility 0s linear 0.3s;
     }
 
-    &.is-open &__panel {
+    // Written out in full: with the html.is-mobile prefix, "&.is-open &__panel" would repeat the prefix and never match
+    &.is-open .levels-menu__panel {
       grid-template-rows: 1fr;
       margin-top: 6px;
       opacity: 1;
