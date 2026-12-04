@@ -109,7 +109,7 @@ export function render() {
   $("grid-container").dataset.diff = state.difficulty;
   g.style.gridTemplate = `repeat(${n},1fr) / repeat(${n},1fr)`;
   const tileInner = (v, r, c) => {
-    const mark = v === 2 ? `<img class="mark" src="src/imgs/icons/paw-print.webp" alt="cat">` : v === 1 ? `<img class="mark" src="src/imgs/icons/cross-mark.webp" alt="marked">` : v === 3 ? `<img class="mark" src="src/imgs/icons/question.webp" alt="maybe">` : v === 4 ? `<img class="mark" src="src/imgs/icons/mouse.webp" alt="Pip the mouse">` : "";
+    const mark = v === 2 ? `<img class="mark" src="src/imgs/icons/paw-print.webp" alt="cat">` : v === 1 ? `<img class="mark" src="src/imgs/icons/cross-mark.webp" alt="marked">` : v === 3 ? `<img class="mark" src="src/imgs/icons/question.webp" alt="maybe">` : v === 4 ? `<img class="mark" src="src/imgs/icons/caught.webp" alt="Pip, caught">` : v === 5 ? `<img class="mark" src="src/imgs/icons/escape.webp" alt="Pip, escaped">` : "";
     const sh = SHAPES[reg[r][c] % SHAPES.length];
     // The shape is left out while the tile holds a ✕ or a paw, and returns when the mark is cleared
     const shape = v === 0
@@ -122,7 +122,7 @@ export function render() {
     let html = "";
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const v = state.board[r][c];
-      html += `<div class="cell${v === 2 ? " cat" : ""}${v === 1 || v === 2 || v === 4 ? " is-marked" : ""}" data-r="${r}" data-c="${c}" style="background-color:${paletteColor(reg[r][c])};--tile:${paletteColor(reg[r][c])}">${tileInner(v, r, c)}</div>`;
+      html += `<div class="cell${v === 2 ? " cat" : ""}${v === 1 || v === 2 || v === 4 || v === 5 ? " is-marked" : ""}" data-r="${r}" data-c="${c}" style="background-color:${paletteColor(reg[r][c])};--tile:${paletteColor(reg[r][c])}">${tileInner(v, r, c)}</div>`;
     }
     g.innerHTML = html;
     drawn = { puzzle: state.puzzle, cells: [...g.children], vals: Array(n * n).fill(0).map((_, i) => state.board[Math.floor(i / n)][i % n]) };
@@ -135,7 +135,7 @@ export function render() {
       drawn.vals[i] = v;
       const el = drawn.cells[i];
       el.classList.toggle("cat", v === 2);
-      el.classList.toggle("is-marked", v === 1 || v === 2 || v === 4); // ✕, paw and Pip tiles keep the pressed-in look (? does not)
+      el.classList.toggle("is-marked", v === 1 || v === 2 || v === 4 || v === 5); // ✕, paw and Pip tiles keep the pressed-in look (? does not)
       el.innerHTML = tileInner(v, r, c);
     }
   }
@@ -377,7 +377,8 @@ function renderResult(overlay) {
 // ---- Hide and Squeak cards (the mini game that runs before a puzzle, see state.js) ----
 function renderHide(overlay) {
   const h = state.hide;
-  const mouse = `<img class="hide-mouse" src="src/imgs/icons/mouse.webp" alt="">`;
+  const pic = { won: "caught", reward: "caught", lost: "escape" }[h.phase] || "mouse"; // intro keeps the plain mouse
+  const mouse = `<img class="hide-mouse" src="src/imgs/icons/${pic}.webp" alt="">`;
   const card = (eyebrow, title, text, body) => overlay.innerHTML =
     `<div class="result result--won" role="dialog" aria-live="polite" aria-labelledby="result-title">` +
       mouse + `<p class="result__eyebrow">${eyebrow}</p><h3 class="result__title" id="result-title">${title}</h3>` +
@@ -387,7 +388,7 @@ function renderHide(overlay) {
 
   if (h.phase === "intro") {
     card("Hide and Squeak", "Pip is after the cheese!",
-      `Pip the mouse is hiding under one of the tiles. Double tap a tile to look for him. Find him in ${h.tries} tries to win a power up! No hearts are lost and no paws can be placed until it's over.`,
+      `Pip the mouse is hiding under one of the tiles. Tap a tile to look for him.<br>Find him in <strong>${h.tries} tries</strong> to win a power up!`,
       ok("Let's Go!"));
     onOk(hidePlay);
   } else if (h.phase === "won") {
@@ -405,7 +406,7 @@ function renderHide(overlay) {
       render();
     });
   } else {
-    card("Hide and Squeak", "Squeaked Away!", "Oh no! Pip squeaked away. You'll get him next time!", ok("OK"));
+    card("Hide and Squeak", "Pip Squeaked Away!", "Oh no! Pip squeaked away with the cheese. You'll get him next time!", ok("OK"));
     onOk(endHide);
   }
 }

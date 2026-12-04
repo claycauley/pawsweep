@@ -245,15 +245,16 @@ export function newLevel() {
 
 // ---- Hide and Squeak ----
 // Chance (0 to 1) that a freshly opened level starts with the mini game (edit here)
-export const HIDE_CHANCE = 0.25;
-export const HIDE_TRIES = 3;
+export const HIDE_CHANCE = 0.15;
+// Tries to find Pip per difficulty (edit here)
+export const HIDE_TRIES = { easy: 3, normal: 3, hard: 5, crazy: 5 };
 let lastLevelKey = "";
 // state.hide = { pip: [r, c], tries, phase }, phase: "intro" -> "play" -> "won" -> "reward" | "lost". null = no mini game.
 // While it runs the real puzzle is paused: no hearts are lost, no paws can be placed, the clock doesn't start.
-// Wrong guesses put a ✕ (board value 1), the revealed mouse is board value 4. Both are wiped when the mini game ends.
+// Wrong guesses put a ✕ (board value 1), the caught Pip is board value 4, the escaped Pip is 5. Both are wiped when the mini game ends.
 function startHide() {
   const n = state.puzzle.n;
-  state.hide = { pip: [rnd(n), rnd(n)], tries: HIDE_TRIES, phase: "intro" };
+  state.hide = { pip: [rnd(n), rnd(n)], tries: HIDE_TRIES[state.difficulty] ?? 3, phase: "intro" };
 }
 export function hidePlay() { if (state.hide?.phase === "intro") state.hide.phase = "play"; }
 // A double tap on a tile = a guess. Returns "found", "miss", "lost" or null (ignored).
@@ -262,7 +263,7 @@ export function guessPip(r, c) {
   if (!h || h.phase !== "play" || state.board[r][c] !== 0) return null;
   if (h.pip[0] === r && h.pip[1] === c) { state.board[r][c] = 4; h.phase = "won"; return "found"; }
   state.board[r][c] = 1;
-  if (--h.tries <= 0) { const [pr, pc] = h.pip; state.board[pr][pc] = 4; h.phase = "lost"; return "lost"; }
+  if (--h.tries <= 0) { const [pr, pc] = h.pip; state.board[pr][pc] = 5; h.phase = "lost"; return "lost"; }
   return "miss";
 }
 // OK on the Pawesome Catch card: next up is the power-up pick
